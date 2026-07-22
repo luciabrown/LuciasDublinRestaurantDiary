@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: dublin-food-diary
+    runtime: docker
+    plan: free
+    envVars:
+      - key: DATABASE_URL
+        sync: false # set to your libsql://<db>.turso.io URL in the Render dashboard
+      - key: TURSO_AUTH_TOKEN
+        sync: false # set to your Turso auth token in the Render dashboard
