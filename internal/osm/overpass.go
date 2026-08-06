@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -28,14 +29,23 @@ var overpassEndpoints = []string{
 // that's all this diary needs. south, west, north, east.
 const DublinBBox = "53.29,-6.31,53.38,-6.15"
 
-var query = fmt.Sprintf(`
-[out:json][timeout:90];
-(
-  node["amenity"="restaurant"](%s);
-  way["amenity"="restaurant"](%s);
-);
-out center tags;
-`, DublinBBox, DublinBBox)
+// IncludedAmenities are the OSM amenity=* values queried for. OSM has no
+// amenity=gastropub — pubs that serve food are tagged amenity=pub (sometimes
+// with food=yes or a cuisine tag), which is why "pub" and "bar" are included
+// here alongside "restaurant": leaving them out silently drops any gastropub
+// or food-serving bar/pub from the results.
+var IncludedAmenities = []string{"restaurant", "pub", "bar"}
+
+var query = buildQuery(IncludedAmenities)
+
+func buildQuery(amenities []string) string {
+	var clauses strings.Builder
+	for _, amenity := range amenities {
+		fmt.Fprintf(&clauses, "  node[\"amenity\"=\"%s\"](%s);\n", amenity, DublinBBox)
+		fmt.Fprintf(&clauses, "  way[\"amenity\"=\"%s\"](%s);\n", amenity, DublinBBox)
+	}
+	return fmt.Sprintf("[out:json][timeout:90];\n(\n%s);\nout center tags;\n", clauses.String())
+}
 
 type overpassResponse struct {
 	Elements []struct {
@@ -61,6 +71,7 @@ func FetchDublinRestaurants(ctx context.Context) ([]models.Restaurant, error) {
 		if err == nil {
 			return restaurants, nil
 		}
+		log.Printf("osm: %s failed, trying next endpoint: %v", endpoint, err)
 		lastErr = fmt.Errorf("%s: %w", endpoint, err)
 	}
 	return nil, fmt.Errorf("all overpass endpoints failed, last error: %w", lastErr)
@@ -93,20 +104,26 @@ func fetchFrom(ctx context.Context, endpoint string) ([]models.Restaurant, error
 	}
 
 	var out []models.Restaurant
+	var skipped int
 	for _, el := range parsed.Elements {
+		osmID := el.Type + "/" + strconv.FormatInt(el.ID, 10)
 		name := el.Tags["name"]
 		if name == "" {
-			continue // skip unnamed points, not useful on the map
+			log.Printf("osm: skipping %s (amenity=%s) — no name tag", osmID, el.Tags["amenity"])
+			skipped++
+			continue
 		}
 		lat, lon := el.Lat, el.Lon
 		if el.Center != nil {
 			lat, lon = el.Center.Lat, el.Center.Lon
 		}
 		if lat == 0 && lon == 0 {
+			log.Printf("osm: skipping %s %q (amenity=%s) — no coordinates", osmID, name, el.Tags["amenity"])
+			skipped++
 			continue
 		}
 		out = append(out, models.Restaurant{
-			OSMID:   el.Type + "/" + strconv.FormatInt(el.ID, 10),
+			OSMID:   osmID,
 			OSMType: el.Type,
 			Name:    name,
 			Lat:     lat,
@@ -114,6 +131,9 @@ func fetchFrom(ctx context.Context, endpoint string) ([]models.Restaurant, error
 			Cuisine: el.Tags["cuisine"],
 			Address: formatAddress(el.Tags),
 		})
+	}
+	if skipped > 0 {
+		log.Printf("osm: %s returned %d elements, skipped %d, %d usable", endpoint, len(parsed.Elements), skipped, len(out))
 	}
 	return out, nil
 }

@@ -30,13 +30,25 @@ be empty until you seed it:
 go run ./cmd/sync
 ```
 
-This queries Overpass for every named `amenity=restaurant` in inner Dublin
-(postal districts 1/2/3/4/6/6W/8/14) and inserts them, all defaulting to red.
-Re-running it later only adds new restaurants and updates name/location/cuisine
-— it never resets a status you've already set. The public Overpass API
-occasionally 504s under load; sync automatically retries against a couple of
-mirror instances before giving up. There's no automated re-sync — just re-run
-this command locally whenever you want to pick up newly added restaurants.
+This queries Overpass for every named `amenity=restaurant`, `pub`, or `bar` in
+inner Dublin (postal districts 1/2/3/4/6/6W/8/14) — pubs and bars are included
+because OSM has no `amenity=gastropub`; gastropubs and food-serving bars are
+tagged as plain pubs/bars, so restaurant-only would silently miss them — and
+inserts them, all defaulting to red. Re-running it later only adds new
+restaurants and updates name/location/cuisine/address — it never resets a
+status you've already set. The public Overpass API occasionally 504s under
+load; sync automatically retries against a couple of mirror instances before
+giving up. There's no automated re-sync — just re-run this command locally
+whenever you want to pick up newly added restaurants.
+
+`cmd/sync`'s output (stdout) logs anything that didn't make it onto the map:
+which Overpass mirror failed and why (before falling back to the next one),
+every OSM point skipped for having no name or no coordinates, and any
+restaurant that failed to upsert into the database. If you're missing a place
+you've been to, re-run `go run ./cmd/sync` and check that output — if it's
+still not there, it's probably tagged with an `amenity` value outside
+`restaurant`/`pub`/`bar` (see `internal/osm.IncludedAmenities`) or isn't
+tagged as a point/way with a `name` in OSM at all.
 
 ## Deploying
 

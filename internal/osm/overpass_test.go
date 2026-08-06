@@ -1,9 +1,12 @@
 package osm
 
 import (
+	"bytes"
 	"context"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -13,6 +16,21 @@ func withEndpoints(t *testing.T, endpoints []string) {
 	original := overpassEndpoints
 	overpassEndpoints = endpoints
 	t.Cleanup(func() { overpassEndpoints = original })
+}
+
+// captureLog redirects the standard logger to a buffer for the duration of a
+// test, so log output (skip reasons, endpoint fallovers) can be asserted on.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	origOutput, origFlags := log.Writer(), log.Flags()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(origOutput)
+		log.SetFlags(origFlags)
+	})
+	return &buf
 }
 
 func TestFetchFromParsesNodesAndWays(t *testing.T) {
@@ -57,6 +75,49 @@ func TestFetchFromParsesNodesAndWays(t *testing.T) {
 	}
 	if way.Address != "" {
 		t.Errorf("way element Address = %q, want empty (no addr:* tags)", way.Address)
+	}
+}
+
+func TestFetchFromLogsSkippedElements(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{
+			"elements": [
+				{"type": "node", "id": 1, "lat": 53.35, "lon": -6.26, "tags": {"name": "Kept Cafe"}},
+				{"type": "node", "id": 3, "lat": 53.30, "lon": -6.20, "tags": {"amenity": "bar"}},
+				{"type": "node", "id": 4, "lat": 0, "lon": 0, "tags": {"name": "Null Island Diner", "amenity": "pub"}}
+			]
+		}`))
+	}))
+	defer srv.Close()
+
+	buf := captureLog(t)
+	got, err := fetchFrom(context.Background(), srv.URL)
+	if err != nil {
+		t.Fatalf("fetchFrom() error = %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("fetchFrom() returned %d restaurants, want 1", len(got))
+	}
+
+	logOutput := buf.String()
+	if !strings.Contains(logOutput, "node/3") || !strings.Contains(logOutput, "no name tag") {
+		t.Errorf("log output missing skip reason for unnamed element node/3, got: %s", logOutput)
+	}
+	if !strings.Contains(logOutput, "node/4") || !strings.Contains(logOutput, "Null Island Diner") || !strings.Contains(logOutput, "no coordinates") {
+		t.Errorf("log output missing skip reason for zero-coordinate element node/4, got: %s", logOutput)
+	}
+	if !strings.Contains(logOutput, "skipped 2") {
+		t.Errorf("log output missing skip summary count, got: %s", logOutput)
+	}
+}
+
+func TestBuildQueryIncludesRestaurantPubAndBar(t *testing.T) {
+	for _, amenity := range []string{"restaurant", "pub", "bar"} {
+		want := `"amenity"="` + amenity + `"`
+		if !strings.Contains(query, want) {
+			t.Errorf("query missing amenity filter %q; query sent to Overpass won't return %s venues\nquery:\n%s", want, amenity, query)
+		}
 	}
 }
 
@@ -119,12 +180,17 @@ func TestFetchDublinRestaurantsFailsOverToNextEndpoint(t *testing.T) {
 
 	withEndpoints(t, []string{down.URL, up.URL})
 
+	buf := captureLog(t)
 	got, err := FetchDublinRestaurants(context.Background())
 	if err != nil {
 		t.Fatalf("FetchDublinRestaurants() error = %v", err)
 	}
 	if len(got) != 1 || got[0].Name != "Backup Cafe" {
 		t.Errorf("FetchDublinRestaurants() = %+v, want the mirror's data after the first endpoint fails", got)
+	}
+
+	if !strings.Contains(buf.String(), down.URL) {
+		t.Errorf("log output should record the failed endpoint %s, got: %s", down.URL, buf.String())
 	}
 }
 
