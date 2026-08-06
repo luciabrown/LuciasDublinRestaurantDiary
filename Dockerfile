@@ -13,6 +13,8 @@ RUN CGO_ENABLED=1 GOOS=linux go build -o /out/server ./cmd/server
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+RUN useradd -m appuser
 COPY --from=build /out/server /server
+USER appuser
 EXPOSE 8080
 ENTRYPOINT ["/server"]
