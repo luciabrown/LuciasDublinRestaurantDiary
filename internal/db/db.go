@@ -11,6 +11,7 @@ import (
 	_ "embed"
 	"fmt"
 	"os"
+	"strings"
 
 	_ "github.com/mattn/go-sqlite3"                      // enables file:... local SQLite DSNs
 	_ "github.com/tursodatabase/libsql-client-go/libsql" // enables libsql://... (Turso) DSNs
@@ -27,11 +28,11 @@ type DB struct {
 
 // Open builds the connection string from env vars and applies the schema.
 func Open() (*DB, error) {
-	url := os.Getenv("DATABASE_URL")
+	url := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if url == "" {
 		url = "file:local.db"
 	}
-	if token := os.Getenv("TURSO_AUTH_TOKEN"); token != "" {
+	if token := strings.TrimSpace(os.Getenv("TURSO_AUTH_TOKEN")); token != "" {
 		url = fmt.Sprintf("%s?authToken=%s", url, token)
 	}
 
