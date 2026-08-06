@@ -65,7 +65,7 @@ func TestListRestaurantsEmpty(t *testing.T) {
 func TestListAndCycleRestaurant(t *testing.T) {
 	database := openTestDB(t)
 	if err := database.Upsert(t.Context(), models.Restaurant{
-		OSMID: "node/1", OSMType: "node", Name: "Test Cafe", Lat: 53.35, Lon: -6.26,
+		OSMID: "node/1", OSMType: "node", Name: "Test Cafe", Lat: 53.35, Lon: -6.26, Address: "12 Main Street, Dublin",
 	}); err != nil {
 		t.Fatalf("seed Upsert() error = %v", err)
 	}
@@ -87,6 +87,9 @@ func TestListAndCycleRestaurant(t *testing.T) {
 	}
 	if restaurants[0].Status != models.StatusUnvisited {
 		t.Fatalf("initial status = %q, want %q", restaurants[0].Status, models.StatusUnvisited)
+	}
+	if restaurants[0].Address != "12 Main Street, Dublin" {
+		t.Errorf("Address = %q, want %q", restaurants[0].Address, "12 Main Street, Dublin")
 	}
 
 	cycleResp, err := http.Post(srv.URL+"/api/restaurants/"+strconv.FormatInt(restaurants[0].ID, 10)+"/cycle", "", nil)

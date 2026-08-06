@@ -34,6 +34,7 @@ func TestUpsertInsertsNewRestaurantAsRed(t *testing.T) {
 		Lat:     53.35,
 		Lon:     -6.26,
 		Cuisine: "irish",
+		Address: "12 Main Street, Dublin",
 	})
 	if err != nil {
 		t.Fatalf("Upsert() error = %v", err)
@@ -47,7 +48,7 @@ func TestUpsertInsertsNewRestaurantAsRed(t *testing.T) {
 		t.Fatalf("List() returned %d restaurants, want 1", len(got))
 	}
 	r := got[0]
-	if r.Name != "Test Cafe" || r.OSMID != "node/1" || r.Cuisine != "irish" {
+	if r.Name != "Test Cafe" || r.OSMID != "node/1" || r.Cuisine != "irish" || r.Address != "12 Main Street, Dublin" {
 		t.Errorf("List()[0] = %+v, unexpected fields", r)
 	}
 	if r.Status != models.StatusUnvisited {
@@ -66,6 +67,7 @@ func TestUpsertUpdatesWithoutClobberingStatus(t *testing.T) {
 		Lat:     53.35,
 		Lon:     -6.26,
 		Cuisine: "irish",
+		Address: "1 Old Street, Dublin",
 	}
 	if err := database.Upsert(ctx, original); err != nil {
 		t.Fatalf("initial Upsert() error = %v", err)
@@ -100,6 +102,7 @@ func TestUpsertUpdatesWithoutClobberingStatus(t *testing.T) {
 		Lat:     53.36,
 		Lon:     -6.27,
 		Cuisine: "italian",
+		Address: "2 New Street, Dublin",
 	}
 	if err := database.Upsert(ctx, updated); err != nil {
 		t.Fatalf("re-sync Upsert() error = %v", err)
@@ -113,7 +116,7 @@ func TestUpsertUpdatesWithoutClobberingStatus(t *testing.T) {
 		t.Fatalf("List() returned %d restaurants, want 1 (upsert should not create a duplicate row)", len(after))
 	}
 	r := after[0]
-	if r.Name != "New Name" || r.Lat != 53.36 || r.Lon != -6.27 || r.Cuisine != "italian" {
+	if r.Name != "New Name" || r.Lat != 53.36 || r.Lon != -6.27 || r.Cuisine != "italian" || r.Address != "2 New Street, Dublin" {
 		t.Errorf("re-synced fields not updated: %+v", r)
 	}
 	if r.Status != models.StatusVisited {
@@ -121,31 +124,78 @@ func TestUpsertUpdatesWithoutClobberingStatus(t *testing.T) {
 	}
 }
 
-func TestUpsertEmptyCuisineStoredAsNull(t *testing.T) {
+func TestUpsertEmptyCuisineAndAddressStoredAsNull(t *testing.T) {
 	ctx := context.Background()
 	database := openTestDB(t)
 
 	if err := database.Upsert(ctx, models.Restaurant{
-		OSMID: "node/2", OSMType: "node", Name: "No Cuisine Listed", Lat: 53.3, Lon: -6.2,
+		OSMID: "node/2", OSMType: "node", Name: "No Cuisine Or Address Listed", Lat: 53.3, Lon: -6.2,
 	}); err != nil {
 		t.Fatalf("Upsert() error = %v", err)
 	}
 
-	var cuisine *string
-	if err := database.QueryRowContext(ctx, `SELECT cuisine FROM restaurants WHERE osm_id = ?`, "node/2").Scan(&cuisine); err != nil {
-		t.Fatalf("query cuisine: %v", err)
+	var cuisine, address *string
+	if err := database.QueryRowContext(ctx, `SELECT cuisine, address FROM restaurants WHERE osm_id = ?`, "node/2").Scan(&cuisine, &address); err != nil {
+		t.Fatalf("query cuisine/address: %v", err)
 	}
 	if cuisine != nil {
 		t.Errorf("cuisine column = %q, want NULL for empty cuisine", *cuisine)
 	}
+	if address != nil {
+		t.Errorf("address column = %q, want NULL for empty address", *address)
+	}
 
-	// List() should coalesce the NULL back to an empty string for JSON output.
+	// List() should coalesce the NULLs back to empty strings for JSON output.
 	got, err := database.List(ctx)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
 	if got[0].Cuisine != "" {
 		t.Errorf("List()[0].Cuisine = %q, want empty string", got[0].Cuisine)
+	}
+	if got[0].Address != "" {
+		t.Errorf("List()[0].Address = %q, want empty string", got[0].Address)
+	}
+}
+
+// TestAddressColumnMigration simulates a database created before the address
+// column existed (schema.sql's CREATE TABLE IF NOT EXISTS is a no-op on an
+// existing table), verifying Open() adds the missing column instead of
+// failing on the next List/Upsert.
+func TestAddressColumnMigration(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	t.Setenv("DATABASE_URL", "file:"+dbPath)
+	t.Setenv("TURSO_AUTH_TOKEN", "")
+
+	pre, err := Open()
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	if _, err := pre.Exec(`ALTER TABLE restaurants DROP COLUMN address`); err != nil {
+		t.Fatalf("simulate pre-migration schema: %v", err)
+	}
+	if err := pre.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+
+	database, err := Open()
+	if err != nil {
+		t.Fatalf("Open() on pre-migration db error = %v", err)
+	}
+	t.Cleanup(func() { database.Close() })
+
+	if err := database.Upsert(ctx, models.Restaurant{
+		OSMID: "node/1", OSMType: "node", Name: "Test Cafe", Lat: 53.35, Lon: -6.26, Address: "12 Main Street",
+	}); err != nil {
+		t.Fatalf("Upsert() after migration error = %v", err)
+	}
+	got, err := database.List(ctx)
+	if err != nil {
+		t.Fatalf("List() after migration error = %v", err)
+	}
+	if len(got) != 1 || got[0].Address != "12 Main Street" {
+		t.Errorf("List() after migration = %+v, want address to round-trip", got)
 	}
 }
 

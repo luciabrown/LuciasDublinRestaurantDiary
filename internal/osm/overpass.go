@@ -112,7 +112,30 @@ func fetchFrom(ctx context.Context, endpoint string) ([]models.Restaurant, error
 			Lat:     lat,
 			Lon:     lon,
 			Cuisine: el.Tags["cuisine"],
+			Address: formatAddress(el.Tags),
 		})
 	}
 	return out, nil
+}
+
+// formatAddress builds a human-readable address from OSM's addr:* tags, e.g.
+// "12 Main Street, Dublin". Any piece that's missing is simply omitted, since
+// OSM address tagging is inconsistently complete.
+func formatAddress(tags map[string]string) string {
+	var line string
+	switch {
+	case tags["addr:housenumber"] != "" && tags["addr:street"] != "":
+		line = tags["addr:housenumber"] + " " + tags["addr:street"]
+	case tags["addr:street"] != "":
+		line = tags["addr:street"]
+	}
+
+	var parts []string
+	if line != "" {
+		parts = append(parts, line)
+	}
+	if tags["addr:city"] != "" {
+		parts = append(parts, tags["addr:city"])
+	}
+	return strings.Join(parts, ", ")
 }

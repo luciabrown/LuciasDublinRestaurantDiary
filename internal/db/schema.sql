@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
     lat        REAL NOT NULL,
     lon        REAL NOT NULL,
     cuisine    TEXT,
+    address    TEXT,
     status     TEXT NOT NULL DEFAULT 'red' CHECK (status IN ('red', 'yellow', 'green')),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP

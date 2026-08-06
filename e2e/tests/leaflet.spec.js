@@ -36,3 +36,31 @@ test("clicking a marker shows its name in a popup", async ({ page }) => {
   await page.locator(".leaflet-marker-icon").first().click();
   await expect(page.locator(".leaflet-popup-content")).toContainText("Fixture Bistro");
 });
+
+test("hovering a marker shows a tooltip with name and address, which disappears on mouseout", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await expect(page.locator(".leaflet-tooltip")).toHaveCount(0);
+
+  await page.locator(".leaflet-marker-icon").first().hover();
+  const tooltip = page.locator(".leaflet-tooltip");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText("Fixture Bistro");
+  await expect(tooltip).toContainText("1 Fixture Street, Dublin");
+
+  // Move the mouse off the marker entirely; the tooltip should be gone, not just hidden.
+  await page.locator("header h1").hover();
+  await expect(page.locator(".leaflet-tooltip")).toHaveCount(0);
+});
+
+test("hovering a marker with no address shows only its name", async ({ page }) => {
+  await page.goto("/");
+
+  // List() orders by name; "Fixture Diner" (no address fixture) sorts last.
+  await page.locator(".leaflet-marker-icon").nth(2).hover();
+  const tooltip = page.locator(".leaflet-tooltip");
+  await expect(tooltip).toContainText("Fixture Diner");
+  await expect(tooltip).not.toContainText("Street");
+});

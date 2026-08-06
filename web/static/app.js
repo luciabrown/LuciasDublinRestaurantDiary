@@ -30,6 +30,10 @@ function popupHtml(r) {
     <span class="popup-hint">Click the marker to cycle status</span>`;
 }
 
+function tooltipHtml(r) {
+  return `<b>${escapeHtml(r.name)}</b>${r.address ? "<br>" + escapeHtml(r.address) : ""}`;
+}
+
 function escapeHtml(s) {
   const div = document.createElement("div");
   div.textContent = s;
@@ -46,7 +50,8 @@ async function loadRestaurants() {
   for (const r of restaurants || []) {
     const marker = L.marker([r.lat, r.lon], { icon: markerIcon(r.status) })
       .addTo(map)
-      .bindPopup(popupHtml(r));
+      .bindPopup(popupHtml(r))
+      .bindTooltip(tooltipHtml(r), { direction: "top", offset: [0, -8] });
     marker.on("click", () => cycleStatus(r.id, marker));
     markersById.set(r.id, marker);
   }

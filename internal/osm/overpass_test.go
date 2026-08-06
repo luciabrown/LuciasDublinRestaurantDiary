@@ -20,7 +20,7 @@ func TestFetchFromParsesNodesAndWays(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{
 			"elements": [
-				{"type": "node", "id": 1, "lat": 53.35, "lon": -6.26, "tags": {"name": "Node Cafe", "cuisine": "irish"}},
+				{"type": "node", "id": 1, "lat": 53.35, "lon": -6.26, "tags": {"name": "Node Cafe", "cuisine": "irish", "addr:housenumber": "12", "addr:street": "Main Street", "addr:city": "Dublin"}},
 				{"type": "way", "id": 2, "center": {"lat": 53.34, "lon": -6.27}, "tags": {"name": "Way Bistro"}},
 				{"type": "node", "id": 3, "lat": 53.30, "lon": -6.20, "tags": {}},
 				{"type": "node", "id": 4, "lat": 0, "lon": 0, "tags": {"name": "Null Island Diner"}}
@@ -44,6 +44,9 @@ func TestFetchFromParsesNodesAndWays(t *testing.T) {
 	if node.Lat != 53.35 || node.Lon != -6.26 {
 		t.Errorf("node element lat/lon = %v,%v, want 53.35,-6.26", node.Lat, node.Lon)
 	}
+	if node.Address != "12 Main Street, Dublin" {
+		t.Errorf("node element Address = %q, want %q", node.Address, "12 Main Street, Dublin")
+	}
 
 	way := got[1]
 	if way.OSMID != "way/2" || way.OSMType != "way" || way.Name != "Way Bistro" {
@@ -51,6 +54,30 @@ func TestFetchFromParsesNodesAndWays(t *testing.T) {
 	}
 	if way.Lat != 53.34 || way.Lon != -6.27 {
 		t.Errorf("way element should use center lat/lon, got %v,%v", way.Lat, way.Lon)
+	}
+	if way.Address != "" {
+		t.Errorf("way element Address = %q, want empty (no addr:* tags)", way.Address)
+	}
+}
+
+func TestFormatAddress(t *testing.T) {
+	cases := []struct {
+		name string
+		tags map[string]string
+		want string
+	}{
+		{"full address", map[string]string{"addr:housenumber": "12", "addr:street": "Main Street", "addr:city": "Dublin"}, "12 Main Street, Dublin"},
+		{"street without housenumber", map[string]string{"addr:street": "Main Street", "addr:city": "Dublin"}, "Main Street, Dublin"},
+		{"housenumber without street ignored", map[string]string{"addr:housenumber": "12", "addr:city": "Dublin"}, "Dublin"},
+		{"city only", map[string]string{"addr:city": "Dublin"}, "Dublin"},
+		{"street only, no city", map[string]string{"addr:housenumber": "12", "addr:street": "Main Street"}, "12 Main Street"},
+		{"no address tags", map[string]string{"cuisine": "irish"}, ""},
+		{"empty tags", map[string]string{}, ""},
+	}
+	for _, c := range cases {
+		if got := formatAddress(c.tags); got != c.want {
+			t.Errorf("%s: formatAddress(%v) = %q, want %q", c.name, c.tags, got, c.want)
+		}
 	}
 }
 

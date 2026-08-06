@@ -13,8 +13,8 @@ import (
 )
 
 var fixtures = []models.Restaurant{
-	{OSMID: "node/1000001", OSMType: "node", Name: "Fixture Bistro", Lat: 53.3498, Lon: -6.2603, Cuisine: "irish"},
-	{OSMID: "node/1000002", OSMType: "node", Name: "Fixture Cafe", Lat: 53.3611, Lon: -6.3020, Cuisine: "italian"},
+	{OSMID: "node/1000001", OSMType: "node", Name: "Fixture Bistro", Lat: 53.3498, Lon: -6.2603, Cuisine: "irish", Address: "1 Fixture Street, Dublin"},
+	{OSMID: "node/1000002", OSMType: "node", Name: "Fixture Cafe", Lat: 53.3611, Lon: -6.3020, Cuisine: "italian", Address: "2 Fixture Street, Dublin"},
 	{OSMID: "node/1000003", OSMType: "node", Name: "Fixture Diner", Lat: 53.3312, Lon: -6.2210, Cuisine: "american"},
 }
 

@@ -30,5 +30,6 @@ type Restaurant struct {
 	Lat     float64 `json:"lat"`
 	Lon     float64 `json:"lon"`
 	Cuisine string  `json:"cuisine,omitempty"`
+	Address string  `json:"address,omitempty"`
 	Status  string  `json:"status"`
 }
