@@ -14,11 +14,19 @@ import (
 	"github.com/yourname/dublin-food-diary/internal/models"
 )
 
-const overpassURL = "https://overpass-api.de/api/interpreter"
+// overpassEndpoints are tried in order; overpass-api.de is the canonical
+// public instance but is shared/free and frequently returns 502/503/504
+// under load, so we fall back to other public mirrors on failure.
+var overpassEndpoints = []string{
+	"https://overpass-api.de/api/interpreter",
+	"https://overpass.kumi.systems/api/interpreter",
+	"https://overpass.openstreetmap.fr/api/interpreter",
+}
 
-// DublinBBox roughly covers Dublin city and county.
-// south, west, north, east
-const DublinBBox = "53.30,-6.35,53.40,-6.10"
+// DublinBBox covers inner Dublin postal districts 1, 2, 3, 4, 6, 6W, 8, and
+// 14 rather than the full city and county — a deliberately small area since
+// that's all this diary needs. south, west, north, east.
+const DublinBBox = "53.29,-6.31,53.38,-6.15"
 
 var query = fmt.Sprintf(`
 [out:json][timeout:90];
@@ -42,9 +50,24 @@ type overpassResponse struct {
 
 // FetchDublinRestaurants queries Overpass for every restaurant in the Dublin
 // bounding box and returns them as unsaved models.Restaurant values (status
-// left blank; callers should Upsert, which defaults new rows to "red").
+// left blank; callers should Upsert, which defaults new rows to "red"). It
+// tries each entry in overpassEndpoints in turn, moving to the next on any
+// error, since the public Overpass servers occasionally time out or reject
+// requests when busy.
 func FetchDublinRestaurants(ctx context.Context) ([]models.Restaurant, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, overpassURL,
+	var lastErr error
+	for _, endpoint := range overpassEndpoints {
+		restaurants, err := fetchFrom(ctx, endpoint)
+		if err == nil {
+			return restaurants, nil
+		}
+		lastErr = fmt.Errorf("%s: %w", endpoint, err)
+	}
+	return nil, fmt.Errorf("all overpass endpoints failed, last error: %w", lastErr)
+}
+
+func fetchFrom(ctx context.Context, endpoint string) ([]models.Restaurant, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint,
 		strings.NewReader("data="+query))
 	if err != nil {
 		return nil, err
