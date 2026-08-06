@@ -54,6 +54,19 @@ this command locally whenever you want to pick up newly added restaurants.
 Render's free tier spins down after 15 minutes idle, so the first request
 after a break can take up to a minute to wake back up.
 
+## Testing
+
+```bash
+go test ./...                        # backend unit/integration tests
+go run ./cmd/smoketest                # checks the live deployment is up
+cd e2e && npm install && npx playwright install chromium && npm test  # Leaflet UI, once
+```
+
+A GitHub Actions workflow (`.github/workflows/test.yml`) runs the Go tests and
+the Playwright suite on every push/PR. It's test-only, separate from
+deployment — Render auto-deploys on push regardless of whether the workflow
+passes.
+
 ## API
 
 - `GET /api/restaurants` — all restaurants as JSON
@@ -65,7 +78,10 @@ after a break can take up to a minute to wake back up.
 ```
 cmd/server/    the web server (embeds web/ into the binary)
 cmd/sync/      one-shot CLI: OpenStreetMap -> database
+cmd/smoketest/ manual post-deploy check against a live URL
+cmd/e2eseed/   seeds fixture data for the Playwright suite (e2e/ only)
 internal/db/   schema + queries
 internal/osm/  Overpass API client
 web/           Leaflet frontend (HTML/CSS/JS)
+e2e/           Playwright browser tests for the Leaflet frontend
 ```

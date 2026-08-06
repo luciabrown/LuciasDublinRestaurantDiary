@@ -1,0 +1,11 @@
+{
+  "name": "dublin-food-diary-e2e",
+  "private": true,
+  "scripts": {
+    "pretest": "node ./seed.js",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0"
+  }
+}

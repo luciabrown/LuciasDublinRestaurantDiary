@@ -13,9 +13,20 @@ go run ./cmd/server   # run the web server (http://localhost:8080)
 go run ./cmd/sync     # fetch/upsert restaurants from OpenStreetMap into the DB
 go build ./...        # build everything
 go vet ./...          # vet
+go test ./...         # unit/integration tests (internal/db, internal/osm, cmd/server)
+go run ./cmd/smoketest [-url ...]  # hit a live deployment's /healthz and /api/restaurants
 ```
 
-There is no test suite in this repo currently. Local dev needs no setup: with no `DATABASE_URL` set, the server uses `file:local.db` and applies `internal/db/schema.sql` automatically on startup. The map is empty until `go run ./cmd/sync` seeds it.
+Local dev needs no setup: with no `DATABASE_URL` set, the server uses `file:local.db` and applies `internal/db/schema.sql` automatically on startup. The map is empty until `go run ./cmd/sync` seeds it.
+
+`go test ./internal/db/...` and `./cmd/server/...` need CGO (same `mattn/go-sqlite3` requirement as the app itself) — on this Windows dev machine they build fine from PowerShell but the cgo toolchain crashes when invoked from the Bash tool's Git Bash shell; run Go tests from PowerShell here. `go vet` has the same PowerShell-only quirk, unrelated to code changes.
+
+### Tests
+
+- `internal/models`, `internal/osm`, `internal/db`, `cmd/server` all have Go tests (`go test ./...`). `internal/osm`'s tests mock Overpass with `httptest`, no network needed. `internal/db`/`cmd/server` tests run against a real temp-file SQLite DB per test.
+- `cmd/smoketest` is a manual post-deploy check — it hits a live URL's `/healthz` and `/api/restaurants` and exits non-zero if either fails. It is **not** run in CI (CI shouldn't hit the production Render deployment on every push).
+- `e2e/` is a Playwright suite that drives a real headless Chromium against the actual server + Leaflet frontend, seeded via `cmd/e2eseed` (a fixture-only seeding binary, never run against a real DB). Run it locally with `cd e2e && npm install && npx playwright install chromium && npm test`.
+- `.github/workflows/test.yml` runs `go build`/`go test` and the Playwright suite on every push/PR to `main`.
 
 ## Architecture
 
@@ -40,4 +51,4 @@ The frontend (`web/static/app.js`) is a single vanilla-JS file with no build ste
 
 ### Deployment
 
-Docker build (`Dockerfile`) requires `CGO_ENABLED=1` for the `mattn/go-sqlite3` driver even though production traffic uses Turso over `libsql://`, not local files — CGO is a build-time requirement of the driver import, not a runtime dependency for the Turso path. Deploys to Render (`render.yaml`) as a Docker web service, live at https://dublin-food-diary.onrender.com; `DATABASE_URL`/`TURSO_AUTH_TOKEN` are set via the Render dashboard (`sync: false` in `render.yaml` prompts for them during Blueprint setup), not committed. There is no CI/CD beyond Render's own auto-deploy-on-push — no GitHub Actions workflows exist in this repo. Restaurant data sync (`cmd/sync`) is run manually, not on a schedule.
+Docker build (`Dockerfile`) requires `CGO_ENABLED=1` for the `mattn/go-sqlite3` driver even though production traffic uses Turso over `libsql://`, not local files — CGO is a build-time requirement of the driver import, not a runtime dependency for the Turso path. Deploys to Render (`render.yaml`) as a Docker web service, live at https://dublin-food-diary.onrender.com; `DATABASE_URL`/`TURSO_AUTH_TOKEN` are set via the Render dashboard (`sync: false` in `render.yaml` prompts for them during Blueprint setup), not committed. `.github/workflows/test.yml` runs the Go and Playwright test suites on push/PR, but that's test-only — Render's own auto-deploy-on-push (not GitHub Actions) is what actually ships to production, and it doesn't wait on the workflow. Restaurant data sync (`cmd/sync`) is run manually, not on a schedule.
