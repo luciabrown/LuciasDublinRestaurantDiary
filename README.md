@@ -1,5 +1,7 @@
 # Dublin Food Diary
 
+Live at **https://dublin-food-diary.onrender.com**.
+
 A personal, interactive map of Dublin restaurants. Every restaurant is pulled
 automatically from OpenStreetMap — you never add one by hand. Click a marker
 to cycle its status:
@@ -28,11 +30,35 @@ be empty until you seed it:
 go run ./cmd/sync
 ```
 
-This queries Overpass for every named `amenity=restaurant` in the Dublin
-bounding box (roughly covering the city and county) and inserts them, all
-defaulting to red. Re-running it later only adds new restaurants and updates
-name/location/cuisine — it never resets a status you've already set.
+This queries Overpass for every named `amenity=restaurant` in inner Dublin
+(postal districts 1/2/3/4/6/6W/8/14) and inserts them, all defaulting to red.
+Re-running it later only adds new restaurants and updates name/location/cuisine
+— it never resets a status you've already set. The public Overpass API
+occasionally 504s under load; sync automatically retries against a couple of
+mirror instances before giving up. There's no automated re-sync — just re-run
+this command locally whenever you want to pick up newly added restaurants.
 
+## Deploying
+
+1. Create a database at [app.turso.tech](https://app.turso.tech) (sign in,
+   **Create Database**). From its page, copy the connection URL (**Connect**
+   section) and generate an auth token (**Tokens** section).
+2. Push this repo to GitHub.
+3. On [Render](https://render.com), **New +** → **Blueprint**, pick the repo.
+   Render detects `render.yaml` and, because `DATABASE_URL`/`TURSO_AUTH_TOKEN`
+   are marked `sync: false` there, prompts you to paste in the two values
+   from step 1 during setup. Deploy.
+4. Seed the database by running `go run ./cmd/sync` locally once, with
+   `DATABASE_URL`/`TURSO_AUTH_TOKEN` exported to match step 1.
+
+Render's free tier spins down after 15 minutes idle, so the first request
+after a break can take up to a minute to wake back up.
+
+## API
+
+- `GET /api/restaurants` — all restaurants as JSON
+- `POST /api/restaurants/{id}/cycle` — advances that restaurant's status, returns `{"status": "..."}`
+- `GET /healthz` — liveness check
 
 ## Project layout
 
@@ -43,4 +69,3 @@ internal/db/   schema + queries
 internal/osm/  Overpass API client
 web/           Leaflet frontend (HTML/CSS/JS)
 ```
-"# LuciasDublinRestaurantDiary" 
